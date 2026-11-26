@@ -61,6 +61,12 @@ export const handleLogin = async ({ phone, password }) => {
         throw error;
     }
 
+    if (user.status === "Blocked") {
+        const error = new Error("Your account has been suspended by admin");
+        error.statusCode = 403;
+        throw error;
+    }
+
     const token = jwt.sign(
         { id: user._id, phone: user.phone },
         ENV.JWT_SECRET,

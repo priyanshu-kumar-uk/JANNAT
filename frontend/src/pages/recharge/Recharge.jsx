@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -6,8 +6,18 @@ import {
   HelpCircle,
   Clock,
   CheckCircle2,
+  XCircle,
+  AlertCircle,
+  Copy,
+  Check,
+  ExternalLink,
+  RefreshCw,
+  ArrowLeft,
+  Hash,
+  Smartphone,
 } from 'lucide-react';
 import useAuth from '../../hooks/useAuth';
+import useRecharge from '../../hooks/useRecharge';
 
 const GooglePayIcon = () => (
   <div className="w-8 h-8 flex items-center justify-center">
@@ -37,11 +47,136 @@ const PhonePeIcon = () => (
   </div>
 );
 
+const PAYMENT_CHANNELS = [
+  {
+    id: 'PhonePe',
+    name: 'PhonePe',
+    subtitle: 'Instant UPI Transfer',
+    Icon: PhonePeIcon,
+  },
+  {
+    id: 'Google Pay',
+    name: 'Google Pay',
+    subtitle: 'Fast Auto Approval',
+    Icon: GooglePayIcon,
+  },
+  {
+    id: 'Paytm UPI',
+    name: 'Paytm UPI',
+    subtitle: 'Direct Wallet / Bank',
+    Icon: PaytmIcon,
+  },
+];
+
+const QUICK_AMOUNTS = [100, 250, 700, 3500, 10000, 50000];
+
+const STATUS_CONFIG = {
+  Verified: {
+    label: 'Verified',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    Icon: CheckCircle2,
+    iconClass: 'text-emerald-500',
+  },
+  Pending: {
+    label: 'Pending Admin Check',
+    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+    Icon: Clock,
+    iconClass: 'text-amber-500',
+  },
+  Awaiting_UTR: {
+    label: 'Awaiting UTR',
+    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+    Icon: Clock,
+    iconClass: 'text-blue-500',
+  },
+  Rejected: {
+    label: 'Rejected',
+    badgeClass: 'bg-red-50 text-red-700 border-red-200',
+    Icon: XCircle,
+    iconClass: 'text-red-500',
+  },
+  Expired: {
+    label: 'Expired',
+    badgeClass: 'bg-gray-100 text-gray-600 border-gray-200',
+    Icon: AlertCircle,
+    iconClass: 'text-gray-400',
+  },
+};
+
 const Recharge = () => {
+  const { user, isAuthenticated, handleFetchProfile } = useAuth();
+  const {
+    recharges,
+    activeSession,
+    remainingSeconds,
+    formattedTimer,
+    progressWidthClass,
+    loading,
+    submitting,
+    error,
+    successMessage,
+    handleFetchRecharges,
+    handleInitiateRecharge,
+    handleSubmitUtr,
+    handleCancelRecharge,
+    handleResetExpiredSession,
+    handleClearRechargeFeedback,
+  } = useRecharge();
 
+  const [rechargeAmount, setRechargeAmount] = useState(100);
+  const [selectedMethod, setSelectedMethod] = useState('PhonePe');
+  const [utrInput, setUtrInput] = useState('');
+  const [payerUpiInput, setPayerUpiInput] = useState('');
+  const [copiedField, setCopiedField] = useState(null);
 
-  const { user } = useAuth()
-  const [recharge, setRecharge] = useState(100)
+  useEffect(() => {
+    if (isAuthenticated) {
+      handleFetchRecharges();
+    }
+  }, [isAuthenticated, handleFetchRecharges]);
+
+  const handleCopyText = (field, text) => {
+    if (!text) return;
+    if (navigator?.clipboard) {
+      navigator.clipboard.writeText(String(text)).catch(() => {});
+    }
+    setCopiedField(field);
+    setTimeout(() => setCopiedField(null), 1500);
+  };
+
+  const onStartUpiPayment = async () => {
+    handleClearRechargeFeedback();
+    setUtrInput('');
+    setPayerUpiInput('');
+    await handleInitiateRecharge({
+      amount: rechargeAmount,
+      method: selectedMethod,
+    });
+  };
+
+  const onSubmitUtr = async (e) => {
+    e.preventDefault();
+    if (!activeSession) return;
+    const res = await handleSubmitUtr({
+      rechargeId: activeSession.id,
+      utr: utrInput,
+      upiId: payerUpiInput,
+    });
+    if (res?.success) {
+      setUtrInput('');
+      setPayerUpiInput('');
+    }
+  };
+
+  const onRefreshHistory = async () => {
+    await Promise.all([handleFetchRecharges(), handleFetchProfile()]);
+  };
+
+  const isSessionExpired =
+    activeSession &&
+    (activeSession.status === 'Expired' || remainingSeconds <= 0);
+
+  const isUrgent = remainingSeconds > 0 && remainingSeconds <= 60;
 
   return (
     <div className="w-full min-h-full bg-white flex flex-col font-sans select-none pb-20 text-black relative">
@@ -55,8 +190,18 @@ const Recharge = () => {
 
         <h1 className="text-base font-bold text-black tracking-tight uppercase">Recharge</h1>
 
-        <button type="button" className="text-gray-500 hover:text-black">
-          <HelpCircle size={18} />
+        <button
+          type="button"
+          onClick={onRefreshHistory}
+          className="text-gray-500 hover:text-black cursor-pointer"
+          title="Refresh balance and recharge status"
+          aria-label="Refresh recharge status"
+        >
+          {isAuthenticated ? (
+            <RefreshCw size={17} className={loading ? 'animate-spin text-blue-600' : ''} />
+          ) : (
+            <HelpCircle size={18} />
+          )}
         </button>
       </header>
 
@@ -69,7 +214,9 @@ const Recharge = () => {
                 Available Wallet Balance
               </span>
               <div className="flex items-baseline mt-1">
-                <span className="text-2xl font-black text-black tracking-tight">₹{user?.amount.toFixed(2)}</span>
+                <span className="text-2xl font-black text-black tracking-tight">
+                  ₹{Number(user?.amount || 0).toFixed(2)}
+                </span>
                 <span className="text-[11px] font-bold text-gray-500 ml-1.5">INR</span>
               </div>
             </div>
@@ -79,110 +226,389 @@ const Recharge = () => {
           </div>
         </div>
 
-        {/* Quick Amount Selector */}
-        <div className="w-full px-3.5 pt-4">
-          <label className="text-xs font-bold text-black uppercase tracking-wider block mb-2">
-            Select Amount
-          </label>
-          <div className="grid grid-cols-3 gap-2">
-            {[100, 250, 700, 3500, 10000, 50000].map((amt, idx) => (
-              <button
-                onClick={() => setRecharge(amt)}
-                key={amt}
-                type="button"
-                className={`py-2.5 rounded-xl text-xs font-bold transition-all border ${recharge === amt
-                  ? 'border-blue-600 bg-blue-50 text-blue-600'
-                  : 'border-gray-300 bg-white text-black hover:border-gray-400'
-                  }`}
+        {/* Auth Guard Notice */}
+        {!isAuthenticated && (
+          <div className="w-full px-3.5 pt-3">
+            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 flex items-center justify-between gap-2">
+              <div className="text-xs text-amber-800 font-medium">
+                Please login to recharge your wallet via UPI.
+              </div>
+              <Link
+                to="/login"
+                className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold shrink-0 hover:bg-blue-700"
               >
-                ₹{amt.toLocaleString('en-IN')}
+                Login
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* Feedback Alerts */}
+        {error && (
+          <div className="w-full px-3.5 pt-3">
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 flex items-start justify-between gap-2 text-red-700">
+              <div className="flex items-start gap-2">
+                <AlertCircle size={15} className="shrink-0 mt-0.5 text-red-600" />
+                <span className="text-xs font-semibold leading-snug">{error}</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleClearRechargeFeedback}
+                className="text-red-500 hover:text-red-700 text-xs font-bold cursor-pointer"
+              >
+                ✕
               </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Custom Input */}
-        <div className="w-full px-3.5 pt-3">
-          <div className="relative">
-            <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-black font-bold text-sm">
-              ₹
-            </span>
-            <input
-              type="number"
-              value={recharge}
-              onChange={(e) => setRecharge(e.target.value)}
-              placeholder="Enter recharge amount"
-              className="w-full pl-8 pr-4 py-2.5 bg-gray-50 text-black font-bold text-sm rounded-xl border border-gray-200 focus:outline-none focus:border-blue-500"
-            />
-          </div>
-        </div>
-
-        {/* Payment Channels */}
-        <div className="w-full px-3.5 pt-4">
-          <label className="text-xs font-bold text-black uppercase tracking-wider block mb-2">
-            Payment Method
-          </label>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between p-3 rounded-xl border border-blue-600 bg-blue-50/40 cursor-pointer">
-              <div className="flex items-center gap-3">
-                <PhonePeIcon />
-                <div>
-                  <h4 className="text-xs font-bold text-black">PhonePe</h4>
-                  <p className="text-[10px] text-gray-500">Instant UPI Transfer</p>
-                </div>
-              </div>
-              <span className="w-4 h-4 rounded-full border-2 border-blue-600 bg-blue-600 flex items-center justify-center">
-                <span className="w-1.5 h-1.5 rounded-full bg-white"></span>
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between p-3 rounded-xl border border-gray-200 bg-white hover:border-gray-300 cursor-pointer">
-              <div className="flex items-center gap-3">
-                <GooglePayIcon />
-                <div>
-                  <h4 className="text-xs font-bold text-black">Google Pay</h4>
-                  <p className="text-[10px] text-gray-500">Fast Auto Approval</p>
-                </div>
-              </div>
-              <span className="w-4 h-4 rounded-full border-2 border-gray-300"></span>
-            </div>
-
-            <div className="flex items-center justify-between p-3 rounded-xl border border-gray-200 bg-white hover:border-gray-300 cursor-pointer">
-              <div className="flex items-center gap-3">
-                <PaytmIcon />
-                <div>
-                  <h4 className="text-xs font-bold text-black">Paytm UPI</h4>
-                  <p className="text-[10px] text-gray-500">Direct Wallet / Bank</p>
-                </div>
-              </div>
-              <span className="w-4 h-4 rounded-full border-2 border-gray-300"></span>
             </div>
           </div>
-        </div>
+        )}
 
-        {/* Action Button */}
-        <div className="w-full px-3.5 pt-4">
-          <button 
-          onClick={()=>console.log("ge karki")}
-            type="button"
-            className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-sm active:scale-[0.98] transition-all cursor-pointer"
-          >
-            Recharge ₹{recharge}
-          </button>
-        </div>
+        {successMessage && (
+          <div className="w-full px-3.5 pt-3">
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start justify-between gap-2 text-emerald-700">
+              <div className="flex items-start gap-2">
+                <CheckCircle2 size={15} className="shrink-0 mt-0.5 text-emerald-600" />
+                <span className="text-xs font-semibold leading-snug">{successMessage}</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleClearRechargeFeedback}
+                className="text-emerald-600 hover:text-emerald-800 text-xs font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeSession ? (
+          /* Step 2: Active 5-Minute UPI Payment & UTR Submission */
+          <div className="w-full px-3.5 pt-4 space-y-3">
+            {/* Timer & Order Banner */}
+            <div
+              className={`rounded-2xl border p-4 shadow-xs ${
+                isSessionExpired
+                  ? 'bg-red-50 border-red-200'
+                  : isUrgent
+                    ? 'bg-amber-50 border-amber-200'
+                    : 'bg-blue-50/70 border-blue-200'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                    {isSessionExpired ? 'Session Timed Out' : 'Submit UTR Within 5 Minutes'}
+                  </span>
+                  <div className="flex items-baseline gap-2 mt-0.5">
+                    <span className="text-xl font-black text-black">
+                      ₹{Number(activeSession.amount).toLocaleString('en-IN')}
+                    </span>
+                    <span className="text-[11px] font-semibold text-gray-500 font-mono">
+                      • {activeSession.orderId}
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  className={`px-3 py-1.5 rounded-xl border font-mono text-sm font-black flex items-center gap-1.5 ${
+                    isSessionExpired
+                      ? 'bg-red-100 border-red-300 text-red-700'
+                      : isUrgent
+                        ? 'bg-amber-100 border-amber-300 text-amber-800'
+                        : 'bg-white border-blue-200 text-blue-700'
+                  }`}
+                >
+                  <Clock size={14} />
+                  <span>{isSessionExpired ? '00:00' : formattedTimer}</span>
+                </div>
+              </div>
+
+              {/* Countdown Progress Bar (Tailwind width utilities only) */}
+              <div className="w-full h-1.5 bg-white/80 rounded-full overflow-hidden mt-3 border border-black/5">
+                <div
+                  className={`h-full transition-all duration-500 rounded-full ${progressWidthClass} ${
+                    isSessionExpired
+                      ? 'bg-red-500'
+                      : isUrgent
+                        ? 'bg-amber-500'
+                        : 'bg-blue-600'
+                  }`}
+                />
+              </div>
+            </div>
+
+            {isSessionExpired ? (
+              <div className="rounded-2xl border border-red-200 bg-white p-4 text-center space-y-3">
+                <AlertCircle size={28} className="text-red-500 mx-auto" />
+                <div>
+                  <h3 className="text-sm font-bold text-black">
+                    5-Minute Payment Window Expired
+                  </h3>
+                  <p className="text-xs text-gray-500 mt-1">
+                    UTR submission closed for order {activeSession.orderId}. If you already paid, contact support or start a fresh payment session.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleResetExpiredSession}
+                  className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold cursor-pointer transition-colors"
+                >
+                  Start New Recharge
+                </button>
+              </div>
+            ) : (
+              <>
+                {/* Step 1: Pay via UPI */}
+                <div className="rounded-2xl border border-gray-200 bg-white p-4 space-y-3 shadow-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-black uppercase tracking-wider">
+                      1. Pay via {activeSession.method}
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 border border-blue-200">
+                      {activeSession.merchantName}
+                    </span>
+                  </div>
+
+                  {/* Merchant UPI ID Box */}
+                  <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-semibold text-gray-500 uppercase block">
+                        Merchant UPI ID
+                      </span>
+                      <span className="text-xs font-bold text-black font-mono break-all">
+                        {activeSession.merchantUpiId}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyText('upi', activeSession.merchantUpiId)}
+                      className="px-2.5 py-1.5 rounded-lg bg-white border border-gray-200 hover:border-blue-400 text-[11px] font-bold text-black flex items-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      {copiedField === 'upi' ? (
+                        <>
+                          <Check size={12} className="text-emerald-600" />
+                          <span className="text-emerald-600">Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={12} />
+                          <span>Copy</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Amount Copy Row + Deep Link */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyText('amount', activeSession.amount)}
+                      className="py-2.5 px-3 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-xs font-bold text-black flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      {copiedField === 'amount' ? (
+                        <>
+                          <Check size={13} className="text-emerald-600" />
+                          <span className="text-emerald-600">Amount Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy size={13} />
+                          <span>Copy ₹{activeSession.amount}</span>
+                        </>
+                      )}
+                    </button>
+
+                    <a
+                      href={activeSession.upiLink}
+                      className="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-colors"
+                    >
+                      <span>Open {activeSession.method}</span>
+                      <ExternalLink size={13} />
+                    </a>
+                  </div>
+                </div>
+
+                {/* Step 2: Submit 12-Digit UTR */}
+                <form
+                  onSubmit={onSubmitUtr}
+                  className="rounded-2xl border border-gray-200 bg-white p-4 space-y-3 shadow-xs"
+                >
+                  <div>
+                    <span className="text-xs font-bold text-black uppercase tracking-wider block">
+                      2. Submit 12-Digit UTR Number
+                    </span>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      After completing the UPI payment, enter your 12-digit UTR / Ref no. before the timer ends.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                      UTR / Reference Number *
+                    </label>
+                    <div className="relative">
+                      <Hash size={14} className="text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={12}
+                        value={utrInput}
+                        onChange={(e) => setUtrInput(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                        placeholder="Enter 12-digit UTR (e.g. 428190349182)"
+                        className="w-full pl-8 pr-14 py-2.5 bg-gray-50 text-black font-mono font-bold text-xs rounded-xl border border-gray-200 focus:outline-none focus:border-blue-600"
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-mono text-gray-400">
+                        {utrInput.length}/12
+                      </span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                      Your UPI ID (Optional)
+                    </label>
+                    <div className="relative">
+                      <Smartphone size={14} className="text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={payerUpiInput}
+                        onChange={(e) => setPayerUpiInput(e.target.value)}
+                        placeholder="yourname@okaxis"
+                        className="w-full pl-8 pr-4 py-2.5 bg-gray-50 text-black font-medium text-xs rounded-xl border border-gray-200 focus:outline-none focus:border-blue-600"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={submitting || utrInput.length !== 12}
+                    className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow-sm transition-all cursor-pointer"
+                  >
+                    {submitting ? 'Submitting UTR...' : 'Submit UTR for Admin Verification'}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => handleCancelRecharge(activeSession.id)}
+                    className="w-full py-2 text-xs font-semibold text-gray-500 hover:text-black flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <ArrowLeft size={13} />
+                    <span>Cancel & Change Amount</span>
+                  </button>
+                </form>
+              </>
+            )}
+          </div>
+        ) : (
+          /* Step 1: Select Amount & UPI App */
+          <>
+            {/* Quick Amount Selector */}
+            <div className="w-full px-3.5 pt-4">
+              <label className="text-xs font-bold text-black uppercase tracking-wider block mb-2">
+                Select Amount
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {QUICK_AMOUNTS.map((amt) => (
+                  <button
+                    onClick={() => setRechargeAmount(amt)}
+                    key={amt}
+                    type="button"
+                    className={`py-2.5 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
+                      Number(rechargeAmount) === amt
+                        ? 'border-blue-600 bg-blue-50 text-blue-600'
+                        : 'border-gray-300 bg-white text-black hover:border-gray-400'
+                    }`}
+                  >
+                    ₹{amt.toLocaleString('en-IN')}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Custom Input */}
+            <div className="w-full px-3.5 pt-3">
+              <div className="relative">
+                <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-black font-bold text-sm">
+                  ₹
+                </span>
+                <input
+                  type="number"
+                  min="1"
+                  value={rechargeAmount}
+                  onChange={(e) => setRechargeAmount(e.target.value)}
+                  placeholder="Enter recharge amount"
+                  className="w-full pl-8 pr-4 py-2.5 bg-gray-50 text-black font-bold text-sm rounded-xl border border-gray-200 focus:outline-none focus:border-blue-500"
+                />
+              </div>
+            </div>
+
+            {/* Payment Channels */}
+            <div className="w-full px-3.5 pt-4">
+              <label className="text-xs font-bold text-black uppercase tracking-wider block mb-2">
+                Payment Method (UPI)
+              </label>
+              <div className="space-y-2">
+                {PAYMENT_CHANNELS.map(({ id, name, subtitle, Icon }) => {
+                  const isSelected = selectedMethod === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setSelectedMethod(id)}
+                      className={`w-full flex items-center justify-between p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        isSelected
+                          ? 'border-blue-600 bg-blue-50/40'
+                          : 'border-gray-200 bg-white hover:border-gray-300'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <Icon />
+                        <div>
+                          <h4 className="text-xs font-bold text-black">{name}</h4>
+                          <p className="text-[10px] text-gray-500">{subtitle}</p>
+                        </div>
+                      </div>
+                      {isSelected ? (
+                        <span className="w-4 h-4 rounded-full border-2 border-blue-600 bg-blue-600 flex items-center justify-center">
+                          <span className="w-1.5 h-1.5 rounded-full bg-white"></span>
+                        </span>
+                      ) : (
+                        <span className="w-4 h-4 rounded-full border-2 border-gray-300"></span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Action Button */}
+            <div className="w-full px-3.5 pt-4">
+              <button
+                onClick={onStartUpiPayment}
+                disabled={!isAuthenticated || submitting || Number(rechargeAmount) < 1}
+                type="button"
+                className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+              >
+                {submitting
+                  ? 'Starting UPI Payment...'
+                  : `Pay ₹${Number(rechargeAmount || 0).toLocaleString('en-IN')} via ${selectedMethod}`}
+              </button>
+            </div>
+          </>
+        )}
 
         {/* Security & Instructions */}
         <div className="w-full px-3.5 pt-4">
           <div className="p-3 bg-gray-50 rounded-xl border border-gray-200 text-xs text-gray-600 space-y-1.5">
             <div className="flex items-center gap-2 text-black font-semibold">
               <ShieldCheck size={15} className="text-emerald-600" />
-              <span>100% Safe & Secure Payments</span>
+              <span>100% Safe & Secure UPI Payments</span>
             </div>
             <p className="text-[11px] leading-relaxed">
-              • After payment, points are credited automatically within 1-3 minutes.
+              • Complete UPI transfer and submit your 12-digit UTR number within 5 minutes.
             </p>
             <p className="text-[11px] leading-relaxed">
-              • In case of delay, submit the 12-digit UTR/Ref number for instant credit.
+              • Admin verifies your UTR and credits your wallet balance promptly.
             </p>
           </div>
         </div>
@@ -193,32 +619,67 @@ const Recharge = () => {
             <h3 className="text-xs font-bold text-black uppercase tracking-wider">
               Recent Recharges
             </h3>
-            <span className="text-[10px] text-gray-400 font-mono">History</span>
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={onRefreshHistory}
+                className="text-[10px] text-blue-600 font-semibold hover:underline cursor-pointer flex items-center gap-1"
+              >
+                <RefreshCw size={10} className={loading ? 'animate-spin' : ''} />
+                <span>Refresh</span>
+              </button>
+            )}
           </div>
 
-          <div className="space-y-2">
-            <div className="p-3 bg-white border border-gray-200 rounded-xl flex items-center justify-between shadow-xs">
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 size={16} className="text-emerald-500" />
-                <div>
-                  <span className="text-xs font-bold text-black">PhonePe</span>
-                  <p className="text-[10px] text-gray-400">Today, 12:42 PM • RC99812401</p>
-                </div>
-              </div>
-              <span className="text-xs font-black text-black font-mono">+₹100</span>
+          {!isAuthenticated ? (
+            <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl text-center text-xs text-gray-400">
+              Sign in to view your recharge history.
             </div>
-
-            <div className="p-3 bg-white border border-gray-200 rounded-xl flex items-center justify-between shadow-xs">
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 size={16} className="text-emerald-500" />
-                <div>
-                  <span className="text-xs font-bold text-black">Google Pay</span>
-                  <p className="text-[10px] text-gray-400">Yesterday, 06:15 PM • RC99812398</p>
-                </div>
-              </div>
-              <span className="text-xs font-black text-black font-mono">+₹250</span>
+          ) : loading && recharges.length === 0 ? (
+            <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl text-center text-xs text-gray-400">
+              Loading recharge history...
             </div>
-          </div>
+          ) : recharges.length === 0 ? (
+            <div className="p-4 bg-gray-50 border border-gray-200 rounded-xl text-center text-xs text-gray-400">
+              No recharge records yet.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {recharges.map((rec) => {
+                const statusMeta = STATUS_CONFIG[rec.status] || STATUS_CONFIG.Pending;
+                const StatusIcon = statusMeta.Icon;
+                return (
+                  <div
+                    key={rec.id}
+                    className="p-3 bg-white border border-gray-200 rounded-xl flex items-center justify-between gap-2 shadow-xs"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <StatusIcon size={16} className={`${statusMeta.iconClass} shrink-0`} />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-bold text-black truncate">
+                            {rec.method}
+                          </span>
+                          <span
+                            className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${statusMeta.badgeClass}`}
+                          >
+                            {statusMeta.label}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-gray-400 truncate">
+                          {rec.date} • {rec.orderId}
+                          {rec.utr ? ` • UTR: ${rec.utr}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-black text-black font-mono shrink-0">
+                      +₹{Number(rec.amount).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </main>
     </div>

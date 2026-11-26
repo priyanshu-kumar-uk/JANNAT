@@ -45,7 +45,7 @@ const Dashboard = () => {
 
         <h1 className="text-base font-bold text-black tracking-tight uppercase">My Account</h1>
 
-        <Link to="/admin/recharge" className="text-xs font-semibold text-gray-400 hover:text-black">
+        <Link to="/admin/dashboard" className="text-xs font-semibold text-gray-400 hover:text-black">
           Admin
         </Link>
       </header>
@@ -110,12 +110,12 @@ const Dashboard = () => {
               >
                 Recharge
               </Link>
-              <button
-                type="button"
-                className="py-2 bg-blue-500/40 border border-white/20 text-white font-bold text-xs rounded-xl text-center hover:bg-blue-500/60 transition-colors cursor-pointer"
+              <Link
+                to="/withdraw"
+                className="py-2 bg-blue-500/40 border border-white/20 text-white font-bold text-xs rounded-xl text-center hover:bg-blue-500/60 transition-colors"
               >
                 Withdraw
-              </button>
+              </Link>
             </div>
           </div>
         </div>
@@ -151,7 +151,10 @@ const Dashboard = () => {
             <ChevronRight size={16} className="text-gray-400" />
           </Link>
 
-          <div className="w-full p-3 bg-white border border-gray-200 rounded-xl flex items-center justify-between shadow-xs">
+          <Link
+            to="/withdraw"
+            className="w-full p-3 bg-white border border-gray-200 rounded-xl flex items-center justify-between hover:border-blue-600 transition-all shadow-xs"
+          >
             <div className="flex items-center gap-3">
               <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
                 <CreditCard size={16} />
@@ -159,7 +162,7 @@ const Dashboard = () => {
               <span className="text-xs font-bold text-black">Bank Card & UPI Setup</span>
             </div>
             <ChevronRight size={16} className="text-gray-400" />
-          </div>
+          </Link>
 
           <div className="w-full p-3 bg-white border border-gray-200 rounded-xl flex items-center justify-between shadow-xs">
             <div className="flex items-center gap-3">

@@ -43,7 +43,7 @@ const HomeBalance = () => {
                             Recharge
                         </Link>
                         <Link
-                            to="/account"
+                            to="/withdraw"
                             className="w-24 py-1.5 bg-white hover:bg-gray-50 border border-rose-600 text-orange-600 text-xs font-bold rounded-full active:scale-95 transition-transform text-center block"
                         >
                             Withdraw

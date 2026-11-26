@@ -3,6 +3,9 @@ import cookieParser from "./middlewares/cookie.middleware.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import parityRoutes from "./modules/parity/parity.routes.js";
 import betRoutes from "./modules/bet/bet.routes.js";
+import adminRoutes from "./modules/admin/admin.routes.js";
+import rechargeRoutes from "./modules/recharge/recharge.routes.js";
+import withdrawRoutes from "./modules/withdraw/withdraw.routes.js";
 
 const app = express();
 
@@ -34,5 +37,8 @@ app.get("/", (req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/parity", parityRoutes);
 app.use("/api/bet", betRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/recharge", rechargeRoutes);
+app.use("/api/withdraw", withdrawRoutes);
 
 export default app;

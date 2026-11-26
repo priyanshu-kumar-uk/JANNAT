@@ -30,6 +30,30 @@ export const betRepo = {
             { $set: { result, payout } },
             { new: true }
         );
+    },
+
+    async getTotalBetsByUsers() {
+        return await Bet.aggregate([
+            {
+                $group: {
+                    _id: "$user",
+                    totalBets: { $sum: "$betamount" }
+                }
+            }
+        ]);
+    },
+
+    async getTotalBetsByUserId(userId) {
+        const result = await Bet.aggregate([
+            { $match: { user: userId } },
+            {
+                $group: {
+                    _id: "$user",
+                    totalBets: { $sum: "$betamount" }
+                }
+            }
+        ]);
+        return result[0]?.totalBets || 0;
     }
 };
 

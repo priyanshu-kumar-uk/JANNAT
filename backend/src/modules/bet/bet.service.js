@@ -45,9 +45,12 @@ export const handlePlaceBet = async ({ userId, betamount, betOn, periodNo }) => 
             periodNo: currentPeriodId
         });
 
+        const spentUser = await authRepository.reduceRemainingSpend(userId, betamount);
+
         return {
             bet,
-            balance: updatedUser.amount
+            balance: updatedUser.amount,
+            remainingSpendAmount: Number(spentUser?.remainingSpendAmount ?? 0)
         };
     } catch (err) {
         // Restore deducted balance if persisting the bet fails
