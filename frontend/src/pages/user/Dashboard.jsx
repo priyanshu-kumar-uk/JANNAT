@@ -1,20 +1,38 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
-  Wallet,
-  ShieldCheck,
-  Gift,
   CalendarCheck,
-  TrendingUp,
   LogOut,
   ChevronRight,
   CreditCard,
   History,
   PhoneCall,
   Settings,
+  LogIn,
+  UserCheck,
 } from 'lucide-react';
+import useAuth from '../../hooks/useAuth';
 
 const Dashboard = () => {
+  const navigate = useNavigate();
+  const { user, isAuthenticated, handleLogout, handleFetchProfile } = useAuth();
+
+  useEffect(() => {
+    if (isAuthenticated && !user) {
+      handleFetchProfile();
+    }
+  }, [isAuthenticated, user, handleFetchProfile]);
+
+  const onLogout = async () => {
+    await handleLogout();
+    navigate('/login');
+  };
+
+  const displayName = user?.name || 'Jannat Player';
+  const displayPhone = user?.phone ? `+91 ${user.phone}` : 'Not connected';
+  const displayId = user?.referCode ? `REF: ${user.referCode}` : (user?._id ? `ID: ${user._id.slice(-8)}` : 'ID: --');
+  const avatarLetter = user?.name ? user.name.charAt(0).toUpperCase() : 'J';
+
   return (
     <div className="w-full min-h-full bg-white flex flex-col font-sans select-none pb-20 text-black relative">
       {/* Top Header */}
@@ -35,24 +53,41 @@ const Dashboard = () => {
       <main className="flex-1 overflow-y-auto">
         {/* User Profile Card */}
         <div className="w-full px-3.5 pt-3">
-          <div className="w-full rounded-2xl bg-white p-4 text-black shadow-xs border border-gray-200 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-full bg-blue-600 flex items-center justify-center text-white font-black text-lg shadow-sm">
-                J
+          {isAuthenticated ? (
+            <div className="w-full rounded-2xl bg-white p-4 text-black shadow-xs border border-gray-200 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-full bg-blue-600 flex items-center justify-center text-white font-black text-lg shadow-sm">
+                  {avatarLetter}
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold tracking-tight text-black">{displayName}</h3>
+                  <p className="text-[11px] text-gray-500 font-mono">{displayPhone}</p>
+                  <span className="inline-block mt-0.5 text-[9px] bg-blue-50 text-blue-600 font-bold px-1.5 py-0.2 rounded border border-blue-200">
+                    {displayId}
+                  </span>
+                </div>
               </div>
-              <div>
-                <h3 className="text-sm font-bold tracking-tight text-black">Jannat Player</h3>
-                <p className="text-[11px] text-gray-500 font-mono">+91 98765 43210</p>
-                <span className="inline-block mt-0.5 text-[9px] bg-blue-50 text-blue-600 font-bold px-1.5 py-0.2 rounded border border-blue-200">
-                  ID: 88410294
-                </span>
-              </div>
-            </div>
 
-            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full uppercase">
-              Verified
-            </span>
-          </div>
+              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full uppercase flex items-center gap-1">
+                <UserCheck size={12} />
+                Verified
+              </span>
+            </div>
+          ) : (
+            <div className="w-full rounded-2xl bg-white p-4 text-black shadow-xs border border-gray-200 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold tracking-tight text-black">Guest User</h3>
+                <p className="text-[11px] text-gray-500">Sign in to view your account & balance</p>
+              </div>
+              <Link
+                to="/login"
+                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl flex items-center gap-1 shadow-sm transition-colors"
+              >
+                <LogIn size={13} />
+                <span>Login</span>
+              </Link>
+            </div>
+          )}
         </div>
 
         {/* Balance & Actions Card */}
@@ -63,7 +98,7 @@ const Dashboard = () => {
             </span>
             <div className="flex items-baseline mt-1 mb-3">
               <span className="text-3xl font-black tracking-tight leading-none">
-                ₹1,250.00
+                ₹{user?.amount.toFixed(2) || ""}
               </span>
               <span className="text-xs font-medium text-blue-200 ml-1.5">INR</span>
             </div>
@@ -158,14 +193,25 @@ const Dashboard = () => {
             <ChevronRight size={16} className="text-gray-400" />
           </div>
 
-          {/* Logout Action */}
-          <Link
-            to="/login"
-            className="w-full mt-3 p-3 bg-white hover:bg-gray-50 border border-gray-300 rounded-xl flex items-center justify-center gap-2 text-xs font-bold text-black transition-colors"
-          >
-            <LogOut size={15} />
-            <span>Log Out</span>
-          </Link>
+          {/* Logout or Login Action */}
+          {isAuthenticated ? (
+            <button
+              type="button"
+              onClick={onLogout}
+              className="w-full mt-3 p-3 bg-white hover:bg-gray-50 border border-gray-300 rounded-xl flex items-center justify-center gap-2 text-xs font-bold text-red-600 transition-colors cursor-pointer"
+            >
+              <LogOut size={15} />
+              <span>Log Out</span>
+            </button>
+          ) : (
+            <Link
+              to="/login"
+              className="w-full mt-3 p-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl flex items-center justify-center gap-2 text-xs font-bold transition-colors shadow-sm"
+            >
+              <LogIn size={15} />
+              <span>Log In</span>
+            </Link>
+          )}
         </div>
       </main>
     </div>

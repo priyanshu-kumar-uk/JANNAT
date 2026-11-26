@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -7,6 +7,7 @@ import {
   Clock,
   CheckCircle2,
 } from 'lucide-react';
+import useAuth from '../../hooks/useAuth';
 
 const GooglePayIcon = () => (
   <div className="w-8 h-8 flex items-center justify-center">
@@ -37,6 +38,11 @@ const PhonePeIcon = () => (
 );
 
 const Recharge = () => {
+
+
+  const { user } = useAuth()
+  const [recharge, setRecharge] = useState(100)
+
   return (
     <div className="w-full min-h-full bg-white flex flex-col font-sans select-none pb-20 text-black relative">
       {/* Header Bar */}
@@ -63,7 +69,7 @@ const Recharge = () => {
                 Available Wallet Balance
               </span>
               <div className="flex items-baseline mt-1">
-                <span className="text-2xl font-black text-black tracking-tight">₹1,250.00</span>
+                <span className="text-2xl font-black text-black tracking-tight">₹{user?.amount.toFixed(2)}</span>
                 <span className="text-[11px] font-bold text-gray-500 ml-1.5">INR</span>
               </div>
             </div>
@@ -81,13 +87,13 @@ const Recharge = () => {
           <div className="grid grid-cols-3 gap-2">
             {[100, 250, 700, 3500, 10000, 50000].map((amt, idx) => (
               <button
+                onClick={() => setRecharge(amt)}
                 key={amt}
                 type="button"
-                className={`py-2.5 rounded-xl text-xs font-bold transition-all border ${
-                  idx === 0
-                    ? 'border-blue-600 bg-blue-50 text-blue-600'
-                    : 'border-gray-300 bg-white text-black hover:border-gray-400'
-                }`}
+                className={`py-2.5 rounded-xl text-xs font-bold transition-all border ${recharge === amt
+                  ? 'border-blue-600 bg-blue-50 text-blue-600'
+                  : 'border-gray-300 bg-white text-black hover:border-gray-400'
+                  }`}
               >
                 ₹{amt.toLocaleString('en-IN')}
               </button>
@@ -103,7 +109,8 @@ const Recharge = () => {
             </span>
             <input
               type="number"
-              defaultValue="100"
+              value={recharge}
+              onChange={(e) => setRecharge(e.target.value)}
               placeholder="Enter recharge amount"
               className="w-full pl-8 pr-4 py-2.5 bg-gray-50 text-black font-bold text-sm rounded-xl border border-gray-200 focus:outline-none focus:border-blue-500"
             />
@@ -155,11 +162,12 @@ const Recharge = () => {
 
         {/* Action Button */}
         <div className="w-full px-3.5 pt-4">
-          <button
+          <button 
+          onClick={()=>console.log("ge karki")}
             type="button"
             className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-sm active:scale-[0.98] transition-all cursor-pointer"
           >
-            Recharge ₹100
+            Recharge ₹{recharge}
           </button>
         </div>
 

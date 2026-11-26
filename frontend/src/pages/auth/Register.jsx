@@ -1,12 +1,75 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
-import { User, Phone, Lock, Eye, ArrowRight, ArrowLeft } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { User, Phone, Lock, Eye, EyeOff, Tag, ArrowRight, ArrowLeft, AlertCircle, Loader2 } from 'lucide-react';
+import useAuth from '../../hooks/useAuth';
 
 const Register = () => {
+  const navigate = useNavigate();
+  const { handleRegister, loading, error, handleClearError, isAuthenticated } = useAuth();
+
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [referCode, setReferCode] = useState('');
+  const [agreeTerms, setAgreeTerms] = useState(true);
+  const [showPassword, setShowPassword] = useState(false);
+  const [localError, setLocalError] = useState('');
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      navigate('/account');
+    }
+  }, [isAuthenticated, navigate]);
+
+  useEffect(() => {
+    return () => {
+      handleClearError();
+    };
+  }, [handleClearError]);
+
+  const onSubmit = async (e) => {
+    e.preventDefault();
+    setLocalError('');
+    handleClearError();
+
+    if (!fullName.trim() || fullName.trim().length < 2) {
+      setLocalError('Full name must be at least 2 characters long');
+      return;
+    }
+
+    const cleanedPhone = phone.replace(/\D/g, '');
+    if (!cleanedPhone || (cleanedPhone.length !== 10 && !cleanedPhone.endsWith(phone.slice(-10)))) {
+      setLocalError('Please enter a valid 10-digit mobile number');
+      return;
+    }
+
+    if (!password || password.length < 6) {
+      setLocalError('Password must be at least 6 characters long');
+      return;
+    }
+
+    if (!agreeTerms) {
+      setLocalError('You must agree to the Terms & Conditions');
+      return;
+    }
+
+    const result = await handleRegister({
+      name: fullName.trim(),
+      phone: cleanedPhone.slice(-10),
+      password,
+      referCode: referCode.trim() || undefined,
+    });
+
+    if (result.success) {
+      navigate('/account');
+    }
+  };
+
+  const activeError = localError || error;
+
   return (
     <div className="h-screen w-full overflow-hidden bg-gray-500 flex items-center justify-center p-2 sm:p-4 select-none font-sans">
       <div className="w-full h-screen md:w-[420px] p-4 sm:p-6 lg:p-7 flex flex-col justify-between bg-white overflow-hidden relative shadow-2xl">
-        
         {/* Top Bar with Back to Home Button */}
         <div className="flex items-center justify-between w-full mb-1 sm:mb-2">
           <Link
@@ -39,8 +102,16 @@ const Register = () => {
           </p>
         </div>
 
+        {/* Error Alert */}
+        {activeError && (
+          <div className="mb-2 p-2 rounded-xl bg-red-50 border border-red-200 flex items-start gap-2 text-red-700">
+            <AlertCircle size={15} className="shrink-0 mt-0.5 text-red-600" />
+            <span className="text-xs font-medium leading-tight">{activeError}</span>
+          </div>
+        )}
+
         {/* Form */}
-        <form className="space-y-2.5 sm:space-y-3">
+        <form onSubmit={onSubmit} className="space-y-2.5 sm:space-y-3">
           {/* Full Name */}
           <div>
             <label className="block text-[10px] font-bold text-black uppercase tracking-wider mb-1">
@@ -53,8 +124,15 @@ const Register = () => {
               <input
                 type="text"
                 name="fullName"
+                value={fullName}
+                onChange={(e) => {
+                  setFullName(e.target.value);
+                  if (activeError) setLocalError('');
+                }}
                 placeholder="Enter full name"
                 className="w-full pl-9 pr-3 py-2 bg-gray-50 text-black placeholder-gray-300 text-xs rounded-xl border border-gray-200 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
+                disabled={loading}
+                required
               />
             </div>
           </div>
@@ -71,8 +149,16 @@ const Register = () => {
               <input
                 type="tel"
                 name="mobileNumber"
-                placeholder="+91 98765 43210"
+                value={phone}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  if (activeError) setLocalError('');
+                }}
+                maxLength={10}
+                placeholder="Enter 10-digit mobile number"
                 className="w-full pl-9 pr-3 py-2 bg-gray-50 text-black placeholder-gray-300 text-xs rounded-xl border border-gray-200 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
+                disabled={loading}
+                required
               />
             </div>
           </div>
@@ -87,17 +173,47 @@ const Register = () => {
                 <Lock size={15} />
               </div>
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 name="password"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (activeError) setLocalError('');
+                }}
                 placeholder="Min 6 characters"
                 className="w-full pl-9 pr-8 py-2 bg-gray-50 text-black placeholder-gray-300 text-xs rounded-xl border border-gray-200 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
+                disabled={loading}
+                required
               />
               <button
                 type="button"
+                onClick={() => setShowPassword(!showPassword)}
                 className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-gray-400 hover:text-black transition-colors focus:outline-none cursor-pointer"
               >
-                <Eye size={14} />
+                {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
               </button>
+            </div>
+          </div>
+
+          {/* Referral Code (Optional) */}
+          <div>
+            <label className="block text-[10px] font-bold text-black uppercase tracking-wider mb-1">
+              Referral Code <span className="text-gray-400 normal-case font-normal">(Optional)</span>
+            </label>
+            <div className="relative">
+              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-gray-400">
+                <Tag size={15} />
+              </div>
+              <input
+                type="text"
+                name="referCode"
+                value={referCode}
+                onChange={(e) => setReferCode(e.target.value.toUpperCase())}
+                placeholder="e.g. A1B2C3"
+                maxLength={20}
+                className="w-full pl-9 pr-3 py-2 bg-gray-50 text-black placeholder-gray-300 text-xs rounded-xl border border-gray-200 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors uppercase font-mono"
+                disabled={loading}
+              />
             </div>
           </div>
 
@@ -107,7 +223,8 @@ const Register = () => {
               type="checkbox"
               id="agreeTerms"
               name="agreeTerms"
-              defaultChecked
+              checked={agreeTerms}
+              onChange={(e) => setAgreeTerms(e.target.checked)}
               className="w-3.5 h-3.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 accent-blue-600 cursor-pointer"
             />
             <label
@@ -122,13 +239,23 @@ const Register = () => {
           </div>
 
           {/* Submit Button */}
-          <Link
-            to="/"
-            className="w-full mt-1 flex items-center justify-center gap-2 py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl shadow-sm hover:shadow transition-all duration-150 cursor-pointer text-center"
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full mt-1 flex items-center justify-center gap-2 py-2.5 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold text-xs rounded-xl shadow-sm hover:shadow transition-all duration-150 cursor-pointer text-center"
           >
-            <span>Create Account</span>
-            <ArrowRight size={14} />
-          </Link>
+            {loading ? (
+              <>
+                <Loader2 size={14} className="animate-spin" />
+                <span>Creating Account...</span>
+              </>
+            ) : (
+              <>
+                <span>Create Account</span>
+                <ArrowRight size={14} />
+              </>
+            )}
+          </button>
         </form>
 
         {/* Switch to Login */}
