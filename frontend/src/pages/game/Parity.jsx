@@ -1,50 +1,137 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import PlaceBet from '../../components/games/PlaceBet';
+import ResultPopup from '../../components/games/ResultPopup';
 import useAuth from '../../hooks/useAuth';
 import useParity from '../../hooks/useParity';
+import useBet from '../../hooks/useBet';
+
+const RECORDS_PER_PAGE = 10;
 
 const Parity = () => {
 
-  const { user } = useAuth();
-  const { currentPeriod, remainingSeconds, loading, handleFetchCurrentPeriod } = useParity();
+  const { user, isAuthenticated, handleFetchProfile } = useAuth();
+  const {
+    currentPeriod,
+    remainingSeconds,
+    isBettingLocked,
+    records,
+    loadingRecords,
+    loading,
+    handleFetchCurrentPeriod,
+    handleFetchPeriodRecords,
+  } = useParity();
+  const {
+    bets,
+    loadingHistory,
+    placingBet,
+    error: betError,
+    handleFetchBetHistory,
+    handlePlaceBet,
+    handleClearBetError,
+  } = useBet();
   const [placeBet, setPlaceBet] = useState(false);
   const [selectedBet, setSelectedBet] = useState('GREEN');
   const [recordPage, setRecordPage] = useState(1);
   const [activeTab, setActiveTab] = useState('record');
-  const [orders, setOrders] = useState([
-    {
-      period: '20261024341',
-      id: '9812',
-      selected: 'Green',
-      amount: 10.0,
-      payout: 19.6,
-      status: 'Won',
-    },
-  ]);
+  const [resultPopupData, setResultPopupData] = useState(null);
+  const prevPeriodRef = useRef(null);
 
   useEffect(() => {
     handleFetchCurrentPeriod();
-  }, [handleFetchCurrentPeriod]);
+    handleFetchPeriodRecords();
+    handleFetchBetHistory();
+  }, [handleFetchCurrentPeriod, handleFetchPeriodRecords, handleFetchBetHistory]);
 
   const periodNumber = currentPeriod?.periodId ?? currentPeriod?._id;
   const minutes = Math.floor(remainingSeconds / 60);
   const seconds = remainingSeconds % 60;
 
+  useEffect(() => {
+    if (!periodNumber) return;
+
+    if (prevPeriodRef.current === null) {
+      prevPeriodRef.current = periodNumber;
+      return;
+    }
+
+    if (prevPeriodRef.current === periodNumber) return;
+
+    const endedPeriod = prevPeriodRef.current;
+    prevPeriodRef.current = periodNumber;
+
+    const syncPeriodSettlement = async () => {
+      const [recordsRes, historyRes] = await Promise.all([
+        handleFetchPeriodRecords(),
+        isAuthenticated ? handleFetchBetHistory() : Promise.resolve(null),
+        isAuthenticated ? handleFetchProfile() : Promise.resolve(null),
+      ]);
+
+      const settledBets = (historyRes?.data ?? []).filter(
+        (bet) => Number(bet.periodNo) === Number(endedPeriod) && bet.result !== 'pending'
+      );
+
+      if (settledBets.length > 0) {
+        const recordList = recordsRes?.data ?? [];
+        const matchedPeriod = recordList.find(
+          (item) => Number(item._id) === Number(endedPeriod)
+        );
+        const totalPoint = settledBets.reduce((sum, bet) => sum + Number(bet.betamount || 0), 0);
+        const totalPayout = settledBets.reduce((sum, bet) => sum + Number(bet.payout || 0), 0);
+        const isWin = totalPayout > 0;
+
+        setResultPopupData({
+          isWin,
+          resultNumber: matchedPeriod?.result?.number ?? '-',
+          period: String(endedPeriod),
+          select: settledBets.map((bet) => bet.betOn).join(', '),
+          point: totalPoint,
+          amount: isWin ? totalPayout : -totalPoint,
+        });
+      }
+    };
+
+    syncPeriodSettlement();
+  }, [
+    periodNumber,
+    isAuthenticated,
+    handleFetchPeriodRecords,
+    handleFetchBetHistory,
+    handleFetchProfile,
+  ]);
+
+  useEffect(() => {
+    if (activeTab === 'orders' && periodNumber) {
+      handleFetchBetHistory();
+    }
+  }, [activeTab, periodNumber, handleFetchBetHistory]);
+
+  const totalRecordPages = Math.max(1, Math.ceil(records.length / RECORDS_PER_PAGE));
+  const safeRecordPage = Math.min(recordPage, totalRecordPages);
+  const paginatedRecords = records.slice(
+    (safeRecordPage - 1) * RECORDS_PER_PAGE,
+    safeRecordPage * RECORDS_PER_PAGE
+  );
+
   const handleOpenBet = (selection) => {
+    if (isBettingLocked) return;
+    handleClearBetError();
     setSelectedBet(selection);
     setPlaceBet(true);
   };
 
-  const handleBetConfirm = (betData) => {
-    const newOrder = {
-      period: periodNumber ? String(periodNumber) : '---',
-      id: String(Math.floor(1000 + Math.random() * 9000)),
-      selected: betData.selected,
-      amount: betData.totalAmount,
-      status: 'Pending',
-    };
-    setOrders((prev) => [newOrder, ...prev]);
+  const handleBetConfirm = async (betData) => {
+    if (!periodNumber) {
+      return { success: false, error: 'Current period is not available yet' };
+    }
+    if (isBettingLocked) {
+      return { success: false, error: 'Betting is locked for the last 5 seconds of this period' };
+    }
+    return await handlePlaceBet({
+      betamount: betData.totalAmount,
+      betOn: String(betData.selected),
+      periodNo: periodNumber,
+    });
   };
 
   const actionButtons = [
@@ -61,12 +148,30 @@ const Parity = () => {
   return (
 
     <div className="w-full min-h-full flex flex-col font-sans select-none text-black relative">
+      {resultPopupData && (
+        <ResultPopup
+          isOpen={Boolean(resultPopupData)}
+          onClose={() => setResultPopupData(null)}
+          isWin={resultPopupData.isWin}
+          resultNumber={resultPopupData.resultNumber}
+          period={resultPopupData.period}
+          select={resultPopupData.select}
+          point={resultPopupData.point}
+          amount={resultPopupData.amount}
+        />
+      )}
+
       {placeBet && (
         <PlaceBet
           setPlaceBet={setPlaceBet}
           selected={selectedBet}
           gameName="Fast-Parity"
+          periodNo={periodNumber}
+          locked={isBettingLocked}
+          remainingSeconds={remainingSeconds}
           onConfirm={handleBetConfirm}
+          loading={placingBet}
+          error={betError}
         />
       )}
 
@@ -89,7 +194,7 @@ const Parity = () => {
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1 bg-white border border-gray-300 px-2 py-0.5 rounded-full shadow-xs">
             <span className="text-[10px] font-medium text-gray-500">₹</span>
-            <span className="text-xs font-black text-black">{user?.amount.toFixed(2)}</span>
+            <span className="text-xs font-black text-black">{(user?.amount ?? 0).toFixed(2)}</span>
             <Link
               to="/recharge"
               className="ml-0.5 w-4 h-4 bg-blue-600 hover:bg-blue-700 text-white rounded-full flex items-center justify-center text-[10px] font-black active:scale-90"
@@ -120,20 +225,27 @@ const Parity = () => {
         </div>
 
         <div className="flex flex-col items-end">
-          <span className="text-gray-500 text-xs font-normal">Count Down</span>
+          <div className="flex items-center gap-1.5">
+            {Boolean(periodNumber) && isBettingLocked && (
+              <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold uppercase tracking-wide">
+                Locked
+              </span>
+            )}
+            <span className="text-gray-500 text-xs font-normal">Count Down</span>
+          </div>
           <div className="flex items-center gap-1 mt-1 font-mono">
-            <div className="w-[20px] h-7 bg-white border border-gray-300 rounded flex items-center justify-center shadow-xs">
-              <span className="text-base font-bold text-black">{Math.floor(minutes / 10)}</span>
+            <div className={`w-[20px] h-7 bg-white border rounded flex items-center justify-center shadow-xs ${Boolean(periodNumber) && isBettingLocked ? 'border-rose-300' : 'border-gray-300'}`}>
+              <span className={`text-base font-bold ${Boolean(periodNumber) && isBettingLocked ? 'text-rose-600' : 'text-black'}`}>{Math.floor(minutes / 10)}</span>
             </div>
-            <div className="w-[20px] h-7 bg-white border border-gray-300 rounded flex items-center justify-center shadow-xs">
-              <span className="text-base font-bold text-black">{minutes % 10}</span>
+            <div className={`w-[20px] h-7 bg-white border rounded flex items-center justify-center shadow-xs ${Boolean(periodNumber) && isBettingLocked ? 'border-rose-300' : 'border-gray-300'}`}>
+              <span className={`text-base font-bold ${Boolean(periodNumber) && isBettingLocked ? 'text-rose-600' : 'text-black'}`}>{minutes % 10}</span>
             </div>
-            <span className="text-base font-black text-black mx-0.5">:</span>
-            <div className="w-[20px] h-7 bg-white border border-gray-300 rounded flex items-center justify-center shadow-xs">
-              <span className="text-base font-bold text-black">{Math.floor(seconds / 10)}</span>
+            <span className={`text-base font-black mx-0.5 ${Boolean(periodNumber) && isBettingLocked ? 'text-rose-600' : 'text-black'}`}>:</span>
+            <div className={`w-[20px] h-7 bg-white border rounded flex items-center justify-center shadow-xs ${Boolean(periodNumber) && isBettingLocked ? 'border-rose-300' : 'border-gray-300'}`}>
+              <span className={`text-base font-bold ${Boolean(periodNumber) && isBettingLocked ? 'text-rose-600' : 'text-black'}`}>{Math.floor(seconds / 10)}</span>
             </div>
-            <div className="w-[20px] h-7 bg-white border border-gray-300 rounded flex items-center justify-center shadow-xs">
-              <span className="text-base font-bold text-black">{seconds % 10}</span>
+            <div className={`w-[20px] h-7 bg-white border rounded flex items-center justify-center shadow-xs ${Boolean(periodNumber) && isBettingLocked ? 'border-rose-300' : 'border-gray-300'}`}>
+              <span className={`text-base font-bold ${Boolean(periodNumber) && isBettingLocked ? 'text-rose-600' : 'text-black'}`}>{seconds % 10}</span>
             </div>
           </div>
         </div>
@@ -146,7 +258,8 @@ const Parity = () => {
             <button
               onClick={() => handleOpenBet(btn.value)}
               type="button"
-              className={`w-full py-2.5 px-1 rounded-lg ${btn.bg} text-white flex flex-col items-center justify-center shadow-xs active:scale-95 transition-all cursor-pointer`}
+              disabled={isBettingLocked}
+              className={`w-full py-2.5 px-1 rounded-lg ${btn.bg} text-white flex flex-col items-center justify-center shadow-xs active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100`}
             >
               <span className="font-bold text-[13px] tracking-tight leading-tight">{btn.label}</span>
             </button>
@@ -162,8 +275,9 @@ const Parity = () => {
             <button
               key={num}
               type="button"
+              disabled={isBettingLocked}
               onClick={() => handleOpenBet(num)}
-              className="h-10 rounded-lg bg-sky-300 hover:bg-sky-400 border border-gray-300 shadow-xs flex items-center justify-center relative transition-all active:scale-95 cursor-pointer"
+              className="h-10 rounded-lg bg-sky-300 hover:bg-sky-400 border border-gray-300 shadow-xs flex items-center justify-center relative transition-all active:scale-95 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100"
             >
               <span className="text-lg font-semibold text-white ">{num}</span>
             </button>
@@ -181,7 +295,8 @@ const Parity = () => {
             <button
               onClick={() => handleOpenBet(btn.value)}
               type="button"
-              className={`w-full py-2.5 px-1 rounded-lg ${btn.bg} text-white flex flex-col items-center justify-center shadow-xs active:scale-95 transition-all cursor-pointer`}
+              disabled={isBettingLocked}
+              className={`w-full py-2.5 px-1 rounded-lg ${btn.bg} text-white flex flex-col items-center justify-center shadow-xs active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100`}
             >
               <span className="font-bold text-[13px] tracking-tight leading-tight">{btn.label}</span>
             </button>
@@ -230,49 +345,53 @@ const Parity = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {[
-                  { p: '20261024341', n: 7, color: 'green', type: 'Big' },
-                  { p: '20261024340', n: 2, color: 'red', type: 'Small' },
-                  { p: '20261024339', n: 3, color: 'green', type: 'Small' },
-                  { p: '20261024338', n: 0, color: 'red', type: 'Small' },
-                  { p: '20261024337', n: 8, color: 'red', type: 'Big' },
-                  { p: '20261024336', n: 5, color: 'green', type: 'Big' },
-                  { p: '20261024335', n: 1, color: 'green', type: 'Small' },
-                  { p: '20261024334', n: 6, color: 'red', type: 'Big' },
-                  { p: '20261024333', n: 4, color: 'red', type: 'Small' },
-                  { p: '20261024332', n: 9, color: 'green', type: 'Big' },
-                ].map((item, index) => {
-                  const isGreen = item.color.toLowerCase().includes('green');
-                  const isViolet = item.color.toLowerCase().includes('violet');
+                {loadingRecords && records.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-6 text-center text-xs text-gray-400">
+                      Loading records...
+                    </td>
+                  </tr>
+                ) : paginatedRecords.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-6 text-center text-xs text-gray-400">
+                      No declared records yet
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedRecords.map((item, index) => {
+                    const colorStr = String(item.result?.color ?? '').toLowerCase();
+                    const isGreen = colorStr.includes('green');
+                    const isRed = colorStr.includes('red');
+                    const isViolet = colorStr.includes('violet');
+                    const resultType = String(item.result?.type ?? '');
 
-                  return (
-                    <tr key={`${item.p}-${index}`} className="hover:bg-gray-50/60 transition-colors">
-                      <td className="py-2 px-3 font-medium text-gray-600 text-sm">
-                        {item.p}
-                      </td>
-                      <td className="py-2 px-2 text-center  font-semibold text-sm text-gray-900">
-                        {item.n}
-                      </td>
-                      <td className="py-2 px-2 text-center">
-                        <span
-                          className={`text-xs font-semibold uppercase ${item.type.toLowerCase() === 'big' ? 'text-amber-200 rounded-full bg-amber-900 px-4' : 'text-blue-100 rounded-full bg-sky-900 px-3'
-                            }`}
-                        >
-                          {item.type}
-                        </span>
-                      </td>
-                      <td className="py-2 px-3 text-right">
-                        <div className="inline-flex items-center gap-1.5 justify-end">
+                    return (
+                      <tr key={`${item._id}-${index}`} className="hover:bg-gray-50/60 transition-colors">
+                        <td className="py-2 px-3 font-medium text-gray-600 text-sm font-mono">
+                          {item._id}
+                        </td>
+                        <td className="py-2 px-2 text-center font-semibold text-sm text-gray-900">
+                          {item.result?.number ?? '-'}
+                        </td>
+                        <td className="py-2 px-2 text-center">
                           <span
-                            className={`w-4 h-4 rounded-full ${isGreen ? 'bg-emerald-500' : isViolet ? 'bg-purple-500' : 'bg-rose-500'
+                            className={`text-xs font-semibold uppercase ${resultType.toLowerCase() === 'big' ? 'text-amber-200 rounded-full bg-amber-900 px-4' : 'text-blue-100 rounded-full bg-sky-900 px-3'
                               }`}
-                          />
-
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                          >
+                            {resultType || '-'}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3 text-right">
+                          <div className="inline-flex items-center gap-1.5 justify-end">
+                            {isGreen && <span className="w-4 h-4 rounded-full bg-emerald-500" />}
+                            {isRed && <span className="w-4 h-4 rounded-full bg-rose-500" />}
+                            {isViolet && <span className="w-4 h-4 rounded-full bg-purple-500" />}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
 
@@ -280,7 +399,7 @@ const Parity = () => {
             <div className="flex items-center justify-between px-3 py-2 border-t border-gray-100 bg-gray-50/50">
               <button
                 type="button"
-                disabled={recordPage <= 1}
+                disabled={safeRecordPage <= 1}
                 onClick={() => setRecordPage((prev) => Math.max(1, prev - 1))}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-700 hover:bg-gray-50 active:scale-95 transition-all shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
@@ -291,13 +410,14 @@ const Parity = () => {
               </button>
 
               <span className="text-xs font-mono font-medium text-gray-500">
-                {recordPage} / 10
+                {safeRecordPage} / {totalRecordPages}
               </span>
 
               <button
                 type="button"
-                onClick={() => setRecordPage((prev) => prev + 1)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-700 hover:bg-gray-50 active:scale-95 transition-all shadow-2xs cursor-pointer"
+                disabled={safeRecordPage >= totalRecordPages}
+                onClick={() => setRecordPage((prev) => Math.min(totalRecordPages, prev + 1))}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-700 hover:bg-gray-50 active:scale-95 transition-all shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 <span>Next</span>
                 <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -312,17 +432,30 @@ const Parity = () => {
       {/* Tab Content: My Orders */}
       {activeTab === 'orders' && (
         <div className="w-full px-4 pt-3 flex flex-col">
-          {orders.length === 0 ? (
+          {loadingHistory && bets.length === 0 ? (
+            <div className="w-full py-8 text-center text-xs text-gray-400 border border-dashed border-gray-200 rounded-xl bg-white">
+              Loading orders...
+            </div>
+          ) : bets.length === 0 ? (
             <div className="w-full py-8 text-center text-xs text-gray-400 border border-dashed border-gray-200 rounded-xl bg-white">
               No orders placed yet
             </div>
           ) : (
             <div className="space-y-2">
-              {orders.map((ord, idx) => {
-                const isGreen = String(ord.selected).toUpperCase().includes('GREEN');
-                const isViolet = String(ord.selected).toUpperCase().includes('VIOLET');
-                const isBig = String(ord.selected).toUpperCase().includes('BIG');
-                const isSmall = String(ord.selected).toUpperCase().includes('SMALL');
+              {bets.map((bet, idx) => {
+                const selectedValue = String(bet.betOn ?? '');
+                const selUpper = selectedValue.toUpperCase();
+                const isGreen = selUpper.includes('GREEN') || ['1', '3', '7', '9'].includes(selUpper);
+                const isViolet = selUpper.includes('VIOLET') || ['0', '5'].includes(selUpper);
+                const isBig = selUpper.includes('BIG');
+                const isSmall = selUpper.includes('SMALL');
+
+                const statusLabel =
+                  bet.result === 'win'
+                    ? 'Won'
+                    : bet.result === 'loss'
+                      ? 'Lost'
+                      : 'Pending';
 
                 const selColorClass = isGreen
                   ? 'border-emerald-600 bg-emerald-50 text-emerald-700'
@@ -334,25 +467,34 @@ const Parity = () => {
                         ? 'border-amber-600 bg-amber-50 text-amber-700'
                         : 'border-rose-600 bg-rose-50 text-rose-700';
 
+                const statusBadgeClass =
+                  statusLabel === 'Won'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                    : statusLabel === 'Lost'
+                      ? 'border-rose-200 bg-rose-50 text-rose-700'
+                      : 'border-amber-200 bg-amber-50 text-amber-700';
+
+                const shortId = bet._id ? String(bet._id).slice(-6).toUpperCase() : '---';
+
                 return (
-                  <div key={ord.id || idx} className="border border-gray-200 rounded-xl p-2.5 shadow-2xs space-y-1.5 bg-white">
+                  <div key={bet._id || idx} className="border border-gray-200 rounded-xl p-2.5 shadow-2xs space-y-1.5 bg-white">
                     {/* Line 1: Period info & Net Result */}
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
                         <span className="text-[11px] font-bold text-black font-mono">
-                          Period {ord.period}
+                          Period {bet.periodNo}
                         </span>
                         <span className="text-[10px] text-gray-400 font-mono">
-                          #{ord.id}
+                          #{shortId}
                         </span>
                       </div>
-                      {ord.payout ? (
+                      {bet.payout ? (
                         <span className="text-[11px] font-bold border border-emerald-200 bg-emerald-50 px-2 py-0.5 rounded-full text-emerald-700">
-                          +₹{ord.payout.toFixed(2)}
+                          +₹{Number(bet.payout).toFixed(2)}
                         </span>
                       ) : (
-                        <span className="text-[10px] font-bold border border-amber-200 bg-amber-50 px-2 py-0.5 rounded-full text-amber-700">
-                          {ord.status}
+                        <span className={`text-[10px] font-bold border px-2 py-0.5 rounded-full ${statusBadgeClass}`}>
+                          {statusLabel}
                         </span>
                       )}
                     </div>
@@ -361,14 +503,14 @@ const Parity = () => {
                     <div className="flex items-center justify-between pt-1 border-t border-gray-100">
                       <div className="flex items-center gap-2">
                         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase ${selColorClass}`}>
-                          {ord.selected}
+                          {selectedValue}
                         </span>
-                        <span className={`text-[11px] font-bold ${ord.status === 'Won' ? 'text-emerald-600' : ord.status === 'Lost' ? 'text-rose-600' : 'text-amber-500'}`}>
-                          {ord.status}
+                        <span className={`text-[11px] font-bold ${statusLabel === 'Won' ? 'text-emerald-600' : statusLabel === 'Lost' ? 'text-rose-600' : 'text-amber-500'}`}>
+                          {statusLabel}
                         </span>
                       </div>
                       <span className="text-xs font-bold text-gray-700 font-mono">
-                        ₹{Number(ord.amount).toFixed(2)}
+                        ₹{Number(bet.betamount).toFixed(2)}
                       </span>
                     </div>
                   </div>

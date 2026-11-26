@@ -23,6 +23,22 @@ export const authRepository = {
 
     async updateUserById(id, updateData) {
         return await User.findByIdAndUpdate(id, updateData, { new: true }).select("-password");
+    },
+
+    async deductUserBalance(id, amount) {
+        return await User.findOneAndUpdate(
+            { _id: id, amount: { $gte: amount } },
+            { $inc: { amount: -amount } },
+            { new: true }
+        ).select("-password");
+    },
+
+    async creditUserBalance(id, amount) {
+        return await User.findByIdAndUpdate(
+            id,
+            { $inc: { amount } },
+            { new: true }
+        ).select("-password");
     }
 };
 

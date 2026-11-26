@@ -31,6 +31,11 @@ export const authSlice = createSlice({
       state.isAuthenticated = true;
       state.error = null;
     },
+    updateUserBalance: (state, action) => {
+      if (state.user) {
+        state.user.amount = action.payload;
+      }
+    },
     authLogout: (state) => {
       state.user = null;
       state.isAuthenticated = false;
@@ -48,6 +53,7 @@ export const {
   authSuccess,
   authFailure,
   setUserProfile,
+  updateUserBalance,
   authLogout,
   clearAuthError,
 } = authSlice.actions;

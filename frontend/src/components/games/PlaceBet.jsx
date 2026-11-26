@@ -4,7 +4,12 @@ const PlaceBet = ({
   setPlaceBet,
   selected = 'RED',
   gameName = 'WinGo 5 minute',
+  periodNo,
+  locked = false,
+  remainingSeconds = 0,
   onConfirm,
+  loading = false,
+  error = null,
 }) => {
   const [balance, setBalance] = useState(1);
   const [quantity, setQuantity] = useState(1);
@@ -55,10 +60,11 @@ const PlaceBet = ({
 
   const totalAmount = balance * quantity * multiplier;
 
-  const handleConfirm = () => {
-    if (!agreed) return;
+  const handleConfirm = async () => {
+    if (!agreed || loading || locked) return;
     if (onConfirm) {
-      onConfirm({ selected, balance, quantity, multiplier, totalAmount });
+      const result = await onConfirm({ selected, balance, quantity, multiplier, totalAmount });
+      if (result?.success === false) return;
     }
     setPlaceBet?.(false);
   };
@@ -76,7 +82,14 @@ const PlaceBet = ({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-gray-100 pb-3">
           <div>
-            <h2 className="text-sm font-bold text-gray-900 tracking-tight">{gameName}</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-bold text-gray-900 tracking-tight">{gameName}</h2>
+              {periodNo && (
+                <span className="text-[11px] font-mono font-semibold text-gray-500">
+                  #{periodNo}
+                </span>
+              )}
+            </div>
             <div className="flex items-center gap-1.5 mt-0.5">
               <span className="text-[11px] text-gray-500">Select:</span>
               <span
@@ -189,25 +202,43 @@ const PlaceBet = ({
           </label>
         </div>
 
+        {/* Locked Warning */}
+        {locked && (
+          <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center justify-between">
+            <span>Betting is locked for the last 5 seconds</span>
+            <span className="font-mono font-bold">{remainingSeconds}s</span>
+          </div>
+        )}
+
+        {/* Error Message */}
+        {error && (
+          <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+            {error}
+          </div>
+        )}
+
         {/* Action Buttons */}
         <div className="flex items-center gap-2.5 pt-1">
           <button
             type="button"
+            disabled={loading}
             onClick={() => setPlaceBet?.(false)}
-            className="flex-1 py-2.5 px-3 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 bg-gray-50 hover:bg-gray-100 active:scale-95 transition-all text-center cursor-pointer"
+            className="flex-1 py-2.5 px-3 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 bg-gray-50 hover:bg-gray-100 active:scale-95 transition-all text-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Cancel
           </button>
           <button
             type="button"
-            disabled={!agreed}
+            disabled={!agreed || loading || locked}
             onClick={handleConfirm}
-            className={`flex-[2] py-2.5 px-3 rounded-xl text-xs font-bold text-white shadow-xs flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer ${
-              agreed ? `${theme.btn}` : 'bg-gray-300 cursor-not-allowed opacity-60'
+            className={`flex-[2] py-2.5 px-3 rounded-xl text-xs font-bold text-white shadow-xs flex items-center justify-center gap-1.5 transition-all ${
+              agreed && !loading && !locked
+                ? `${theme.btn} active:scale-95 cursor-pointer`
+                : 'bg-gray-300 cursor-not-allowed opacity-60'
             }`}
           >
-            <span>Total Amount</span>
-            <span className="font-mono font-black">₹{totalAmount.toFixed(2)}</span>
+            <span>{loading ? 'Placing...' : locked ? 'Betting Locked' : 'Total Amount'}</span>
+            {!loading && !locked && <span className="font-mono font-black">₹{totalAmount.toFixed(2)}</span>}
           </button>
         </div>
       </div>

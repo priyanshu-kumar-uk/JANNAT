@@ -12,7 +12,6 @@ const ResultPopup = ({
   isWin = true,
   resultNumber = 3,
   period = '2204081728',
-  price = '₹43,853',
   select = 'GREEN',
   point = 300,
   amount = 294.0,
@@ -262,24 +261,42 @@ const ResultPopup = ({
               )}
             </div>
           </div>
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-gray-500">Point</span>
-            <span className="font-bold">{point}</span>
-          </div>
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-gray-500">Amount</span>
-            <span className="font-black text-sm">{formattedAmount}</span>
-          </div>
-        </div>
 
-        {/* OK Button */}
-        <div className="p-5 pt-3">
-          <button
-            onClick={onClose}
-            className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] transition-all text-white font-bold text-sm rounded-xl shadow-xs cursor-pointer text-center"
-          >
-            OK
-          </button>
+          <div className="p-5 pb-2 space-y-2.5 text-black">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-gray-500">Period</span>
+              <span className="font-mono font-bold">{period}</span>
+            </div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-gray-500">Result</span>
+              <span className="font-mono font-black text-sm">{resultNumber}</span>
+            </div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-gray-500">Select</span>
+              <span className="font-bold">{formattedSelect}</span>
+            </div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-gray-500">Point</span>
+              <span className="font-bold">₹{Number(point).toFixed(2)}</span>
+            </div>
+            <div className="flex items-center justify-between text-xs pt-2 border-t border-gray-100">
+              <span className="text-gray-500">Amount</span>
+              <span className={`font-black text-sm ${isWin ? 'text-emerald-600' : 'text-rose-600'}`}>
+                {formattedAmount}
+              </span>
+            </div>
+          </div>
+
+          {/* OK Button */}
+          <div className="p-5 pt-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] transition-all text-white font-bold text-sm rounded-xl shadow-xs cursor-pointer text-center"
+            >
+              OK
+            </button>
+          </div>
         </div>
       </div>
     </div>

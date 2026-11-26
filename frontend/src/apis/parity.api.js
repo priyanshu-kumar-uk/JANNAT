@@ -21,3 +21,12 @@ export const getCurrentPeriod = async () => {
     return handleApiError(error);
   }
 };
+
+export const getPeriodRecords = async () => {
+  try {
+    const response = await api.get('/parity/getperiod');
+    return response.data;
+  } catch (error) {
+    return handleApiError(error);
+  }
+};
